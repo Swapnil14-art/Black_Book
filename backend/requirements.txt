@@ -30,6 +30,8 @@ python-docx>=1.1.2
 pymupdf>=1.24.13
 pdfplumber>=0.11.4
 rapidfuzz>=3.10.0
+pytesseract>=0.3.13
+Pillow>=10.4.0
 
 # PDF Export (used in Milestone 4)
 jinja2>=3.1.4

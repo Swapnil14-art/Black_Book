@@ -171,6 +171,19 @@ def _strip_code_fences(raw: str) -> str:
     return s.strip()
 
 
+def _extract_json_object(raw: str) -> dict[str, Any]:
+    """Parse JSON cleanly even if wrapped in code fences or brief surrounding text."""
+    s = _strip_code_fences(raw)
+    try:
+        return json.loads(s)
+    except json.JSONDecodeError:
+        start = s.find("{")
+        end = s.rfind("}")
+        if start != -1 and end != -1 and end > start:
+            return json.loads(s[start : end + 1])
+        raise
+
+
 async def _call_text_json(
     prompt: str,
     gemini_schema: dict[str, Any],
@@ -194,7 +207,7 @@ async def _call_text_json(
             "Return ONLY raw JSON strictly matching this schema (no markdown, no explanation):\n"
             f"{schema_str}"
         ).strip()
-        payload = {
+        payload: dict[str, Any] = {
             "model": settings.llm_model,
             "messages": [
                 {"role": "system", "content": sys_msg},
@@ -202,10 +215,19 @@ async def _call_text_json(
             ],
             "response_format": {"type": "json_object"},
             "temperature": 0,
+            "max_tokens": 4096,
         }
-        data = await _post_with_retry(url, headers, payload)
+        try:
+            data = await _post_with_retry(url, headers, payload)
+        except RuntimeError as exc:
+            # Groq reasoning models occasionally return json_validate_failed with empty failed_generation
+            if "json_validate_failed" in str(exc):
+                payload.pop("response_format", None)
+                data = await _post_with_retry(url, headers, payload)
+            else:
+                raise
         content = data["choices"][0]["message"]["content"]
-        return json.loads(_strip_code_fences(content))
+        return _extract_json_object(content)
 
     # Default: Gemini REST API with strict responseSchema & responseMimeType
     url = (
@@ -227,13 +249,27 @@ async def _call_text_json(
     return json.loads(_strip_code_fences(text))
 
 
+def _ocr_with_tesseract(image_bytes: bytes) -> str:
+    """Local CPU OCR fallback for scanned PDF pages (works without Vision API keys)."""
+    import io
+
+    import pytesseract
+    from PIL import Image
+
+    img = Image.open(io.BytesIO(image_bytes))
+    # Preserve layout spacing so marks and CO columns remain aligned
+    text = pytesseract.image_to_string(img, config="--oem 3 --psm 6")
+    return text.strip()
+
+
 async def ocr_page_image(image_bytes: bytes) -> str:
-    """Fallback Vision LLM OCR for scanned/corrupt PDF pages."""
+    """OCR fallback for scanned/corrupt PDF pages: Vision LLM when available, else Tesseract OCR."""
+    if settings.ocr_fallback_mode.lower() in {"tesseract", "local"}:
+        return await asyncio.to_thread(_ocr_with_tesseract, image_bytes)
+
     api_key = settings.effective_vision_api_key
     if not api_key or "PASTE_YOUR_API_KEY" in api_key:
-        raise RuntimeError(
-            "VISION_LLM_API_KEY / LLM_API_KEY is not configured for OCR fallback."
-        )
+        return await asyncio.to_thread(_ocr_with_tesseract, image_bytes)
 
     b64 = base64.b64encode(image_bytes).decode("ascii")
     prompt = (
@@ -243,43 +279,47 @@ async def ocr_page_image(image_bytes: bytes) -> str:
         "Do not add commentary."
     )
 
-    if settings.llm_provider == "openai_compatible":
-        base = (settings.llm_base_url or "https://api.openai.com/v1").rstrip("/")
-        url = f"{base}/chat/completions"
-        headers = {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"}
+    try:
+        if settings.llm_provider == "openai_compatible":
+            base = (settings.llm_base_url or "https://api.openai.com/v1").rstrip("/")
+            url = f"{base}/chat/completions"
+            headers = {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"}
+            payload = {
+                "model": settings.vision_llm_model,
+                "messages": [
+                    {
+                        "role": "user",
+                        "content": [
+                            {"type": "text", "text": prompt},
+                            {"type": "image_url", "image_url": {"url": f"data:image/png;base64,{b64}"}},
+                        ],
+                    }
+                ],
+                "temperature": 0,
+            }
+            data = await _post_with_retry(url, headers, payload)
+            return str(data["choices"][0]["message"]["content"]).strip()
+
+        url = (
+            f"https://generativelanguage.googleapis.com/v1beta/models/"
+            f"{settings.vision_llm_model}:generateContent?key={api_key}"
+        )
         payload = {
-            "model": settings.vision_llm_model,
-            "messages": [
+            "contents": [
                 {
-                    "role": "user",
-                    "content": [
-                        {"type": "text", "text": prompt},
-                        {"type": "image_url", "image_url": {"url": f"data:image/png;base64,{b64}"}},
-                    ],
+                    "parts": [
+                        {"text": prompt},
+                        {"inline_data": {"mime_type": "image/png", "data": b64}},
+                    ]
                 }
             ],
-            "temperature": 0,
+            "generationConfig": {"temperature": 0},
         }
-        data = await _post_with_retry(url, headers, payload)
-        return str(data["choices"][0]["message"]["content"]).strip()
-
-    url = (
-        f"https://generativelanguage.googleapis.com/v1beta/models/"
-        f"{settings.vision_llm_model}:generateContent?key={api_key}"
-    )
-    payload = {
-        "contents": [
-            {
-                "parts": [
-                    {"text": prompt},
-                    {"inline_data": {"mime_type": "image/png", "data": b64}},
-                ]
-            }
-        ],
-        "generationConfig": {"temperature": 0},
-    }
-    data = await _post_with_retry(url, {"Content-Type": "application/json"}, payload)
-    return str(data["candidates"][0]["content"]["parts"][0]["text"]).strip()
+        data = await _post_with_retry(url, {"Content-Type": "application/json"}, payload)
+        return str(data["candidates"][0]["content"]["parts"][0]["text"]).strip()
+    except Exception:
+        # Automatically fall back to local Tesseract OCR when the configured model is text-only
+        return await asyncio.to_thread(_ocr_with_tesseract, image_bytes)
 
 
 async def extract_course_policy(policy_text: str) -> dict[str, Any]:
