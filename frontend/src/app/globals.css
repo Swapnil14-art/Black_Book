@@ -1,0 +1,286 @@
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 13px;
+  color: #111827;
+  background-color: #f3f4f6;
+}
+
+.container {
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 16px;
+}
+
+.topbar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.topbar h1 {
+  margin: 0;
+  font-size: 18px;
+}
+
+.subtitle {
+  color: #4b5563;
+  font-size: 12px;
+  margin-top: 2px;
+}
+
+.badges {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.badge {
+  display: inline-block;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  border: 1px solid #d1d5db;
+  background: #ffffff;
+}
+
+.badge-ok {
+  background: #dcfce7;
+  border-color: #86efac;
+  color: #166534;
+}
+
+.badge-warn {
+  background: #fef9c3;
+  border-color: #fde047;
+  color: #854d0e;
+}
+
+.badge-err {
+  background: #fee2e2;
+  border-color: #fca5a5;
+  color: #991b1b;
+}
+
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.tab {
+  padding: 8px 14px;
+  border: 1px solid #d1d5db;
+  border-radius: 4px;
+  background: #ffffff;
+  color: #111827;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.tab.active {
+  background: #1d4ed8;
+  border-color: #1d4ed8;
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.card {
+  background: #ffffff;
+  border: 1px solid #d1d5db;
+  border-radius: 6px;
+  padding: 16px;
+  margin-bottom: 14px;
+}
+
+.card h2 {
+  margin: 0 0 10px 0;
+  font-size: 15px;
+}
+
+.btn {
+  display: inline-block;
+  padding: 7px 14px;
+  border: 1px solid #1d4ed8;
+  border-radius: 4px;
+  background: #2563eb;
+  color: #ffffff;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.btn-secondary {
+  background: #ffffff;
+  color: #111827;
+  border-color: #9ca3af;
+}
+
+.btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.row-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+  margin-bottom: 12px;
+}
+
+.upload-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 12px;
+}
+
+.upload-box {
+  border: 1px dashed #9ca3af;
+  border-radius: 6px;
+  padding: 12px;
+  background: #f9fafb;
+}
+
+.upload-box label {
+  display: block;
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+
+.upload-box small {
+  display: block;
+  color: #4b5563;
+  margin-top: 6px;
+}
+
+/* Institutional NMIMS Banner */
+.nmims-banner {
+  border: 1px solid #000000;
+  border-bottom: none;
+  background: #ffffff;
+  text-align: center;
+  padding: 8px;
+  font-family: "Times New Roman", Times, serif;
+}
+
+.nmims-banner .inst {
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.nmims-banner .school {
+  font-size: 13px;
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+
+.nmims-banner .meta {
+  font-size: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 14px;
+}
+
+/* Spreadsheet Table */
+.table-wrap {
+  overflow-x: auto;
+  border: 1px solid #000000;
+  background: #ffffff;
+}
+
+table.sheet {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+table.sheet th,
+table.sheet td {
+  border: 1px solid #000000;
+  padding: 4px 6px;
+  text-align: center;
+  white-space: nowrap;
+}
+
+table.sheet td.left {
+  text-align: left;
+}
+
+table.sheet th.yellow {
+  background: #fff200;
+  font-weight: 700;
+}
+
+table.sheet th.fixed-head {
+  background: #e5e7eb;
+  font-weight: 700;
+}
+
+table.sheet th.pct-head,
+table.sheet td.pct-cell {
+  background: #dce6f1;
+  font-weight: 700;
+}
+
+.cell-input {
+  width: 58px;
+  border: 1px solid transparent;
+  padding: 3px 4px;
+  text-align: center;
+  font-size: 12px;
+  background: #ffffff;
+}
+
+.cell-input:focus {
+  outline: none;
+  border-color: #2563eb;
+  background: #eff6ff;
+}
+
+.cell-input.invalid {
+  border-color: #dc2626;
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.verify-input {
+  width: 72px;
+  padding: 3px 5px;
+  border: 1px solid #9ca3af;
+  border-radius: 3px;
+  text-align: center;
+  font-size: 12px;
+}
+
+.note {
+  font-size: 12px;
+  color: #4b5563;
+  margin-top: 8px;
+}
+
+@media print {
+  .topbar,
+  .tabs,
+  .row-actions,
+  .note {
+    display: none !important;
+  }
+  body {
+    background: #ffffff;
+  }
+  .card {
+    border: none;
+    padding: 0;
+  }
+}

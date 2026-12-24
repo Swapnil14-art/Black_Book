@@ -1,0 +1,39 @@
+# Core API
+fastapi>=0.115.0
+uvicorn[standard]>=0.32.0
+gunicorn>=23.0.0
+pydantic>=2.9.0
+pydantic-settings>=2.6.0
+python-multipart>=0.0.12
+
+# Database & Migrations
+sqlalchemy[asyncio]>=2.0.36
+asyncpg>=0.30.0
+alembic>=1.14.0
+
+# Background Queue & Cache
+arq>=0.26.1
+redis>=5.2.0
+
+# Auth & Validation
+python-jose[cryptography]>=3.3.0
+passlib[bcrypt]>=1.7.4
+email-validator>=2.2.0
+
+# Object Storage
+boto3>=1.35.0
+
+# Document Parsing (used in Milestone 2)
+pandas>=2.2.3
+openpyxl>=3.1.5
+python-docx>=1.1.2
+pymupdf>=1.24.13
+pdfplumber>=0.11.4
+rapidfuzz>=3.10.0
+
+# PDF Export (used in Milestone 4)
+jinja2>=3.1.4
+weasyprint>=63.0
+
+# HTTP Client for LLM/Vision APIs
+httpx>=0.27.2

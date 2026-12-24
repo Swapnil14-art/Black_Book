@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Raw Marks Entry Sheet</title>
+  <style>
+    @page {
+      size: {{ paper_size }} landscape;
+      margin: 8mm 6mm 10mm 6mm;
+      @bottom-right {
+        content: "Page " counter(page) " of " counter(pages);
+        font-family: "Times New Roman", serif;
+        font-size: 7pt;
+      }
+    }
+    body {
+      font-family: "Times New Roman", Times, serif;
+      font-size: 8pt;
+      color: #000000;
+      margin: 0;
+    }
+    .banner {
+      border: 1px solid #000000;
+      border-bottom: none;
+      text-align: center;
+      padding: 6px;
+    }
+    .banner .inst { font-size: 13pt; font-weight: bold; }
+    .banner .school { font-size: 10pt; font-weight: bold; margin-bottom: 3px; }
+    .banner .meta { font-size: 8pt; margin-top: 2px; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      table-layout: fixed;
+    }
+    thead { display: table-header-group; }
+    tr { break-inside: avoid; page-break-inside: avoid; }
+    th, td {
+      border: 1px solid #000000;
+      padding: 2px;
+      text-align: center;
+      word-wrap: break-word;
+    }
+    td.left { text-align: left; padding-left: 3px; }
+    th.fixed { background-color: #e5e7eb; font-weight: bold; }
+    th.yellow { background-color: #FFF200; font-weight: bold; }
+  </style>
+</head>
+<body>
+  <div class="banner">
+    <div class="inst">{{ banner.institute_name }}</div>
+    <div class="school">{{ banner.school_name }}</div>
+    <div class="meta">
+      <strong>Programme:</strong> {{ banner.programme }} &nbsp;|&nbsp;
+      <strong>Branch:</strong> {{ banner.branch }} &nbsp;|&nbsp;
+      <strong>Year:</strong> {{ banner.year }} &nbsp;|&nbsp;
+      <strong>Semester:</strong> {{ banner.semester }} &nbsp;|&nbsp;
+      <strong>Academic Year:</strong> {{ banner.academic_year }}
+    </div>
+    <div class="meta">
+      <strong>Assessment:</strong> {{ assessment_name }} &nbsp;|&nbsp;
+      <strong>Subject:</strong> {{ banner.subject_name }} &nbsp;|&nbsp;
+      <strong>Name of the Faculty:</strong> {{ banner.faculty_name }}
+    </div>
+  </div>
+  <table>
+    <thead>
+      <tr>
+        <th class="fixed" rowspan="4" style="width: 4%;">Sr. No.</th>
+        <th class="fixed" rowspan="4" style="width: 6%;">Roll No.</th>
+        <th class="fixed" rowspan="4" style="width: 9%;">Sap No.</th>
+        <th class="fixed" rowspan="4" style="width: 14%;">Name of Student</th>
+        <th class="fixed" rowspan="3" style="width: 5%;">Max Marks</th>
+        {% for q in questions %}
+        <th class="yellow">{{ q.question_label }}</th>
+        {% endfor %}
+        <th class="yellow" style="width: 6%;">Question</th>
+      </tr>
+      <tr>
+        {% for q in questions %}
+        <th class="yellow">{{ q.part_label }}</th>
+        {% endfor %}
+        <th class="yellow">Part</th>
+      </tr>
+      <tr>
+        {% for q in questions %}
+        <th class="yellow">{{ q.co_number }}</th>
+        {% endfor %}
+        <th class="yellow">CO</th>
+      </tr>
+      <tr>
+        <th class="fixed">{{ total_paper_marks }}</th>
+        {% for q in questions %}
+        <th class="yellow">{{ q.max_marks }}</th>
+        {% endfor %}
+        <th class="yellow">Total Marks</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for s in students %}
+      <tr>
+        <td>{{ s.sr_no }}</td>
+        <td>{{ s.roll_no }}</td>
+        <td>{{ s.sap_no }}</td>
+        <td class="left">{{ s.full_name }}</td>
+        <td>{{ total_paper_marks }}</td>
+        {% for q in questions %}
+          {% set val = marks_lookup.get((s.id, q.id)) %}
+          <td>{{ "" if val is none else val }}</td>
+        {% endfor %}
+        <td></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</body>
+</html>
