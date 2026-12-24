@@ -284,6 +284,24 @@ export default function HomePage() {
     }
   };
 
+  const handleDeleteExam = async (examId: string, name: string) => {
+    if (!window.confirm(`Delete "${name}" and all its marks? This cannot be undone.`)) return;
+    setError("");
+    setNotice("");
+    try {
+      await apiFetch(`/api/exams/${examId}`, { method: "DELETE" });
+      if (activeExamId === examId) {
+        setActiveExamId("");
+        setGrid(null);
+        setCoSummary(null);
+      }
+      await loadExams(selectedSubjectId);
+      setNotice(`Deleted exam: ${name}`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to delete exam");
+    }
+  };
+
   const openVerification = async (examId: string) => {
     setError("");
     setNotice("");
@@ -664,7 +682,7 @@ export default function HomePage() {
                           <td>{ex.students_entered}/{ex.students_total} students</td>
                           <td>{ex.last_edited_at ? new Date(ex.last_edited_at).toLocaleString() : "—"}</td>
                           <td>
-                            <div style={{ display: "flex", gap: 6, justifyContent: "center" }}>
+                            <div style={{ display: "flex", gap: 6, justifyContent: "center", alignItems: "center" }}>
                               {ex.status === "pending_verification" ? (
                                 <button className="btn" onClick={() => void openVerification(ex.id)}>
                                   Verify Mapping
@@ -683,6 +701,13 @@ export default function HomePage() {
                                   {ex.status === "failed" ? "Failed" : "Processing..."}
                                 </span>
                               )}
+                              <button
+                                className="btn btn-secondary"
+                                style={{ borderColor: "#dc2626", color: "#991b1b" }}
+                                onClick={() => void handleDeleteExam(ex.id, ex.assessment_name)}
+                              >
+                                Delete
+                              </button>
                             </div>
                           </td>
                         </tr>

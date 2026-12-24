@@ -581,6 +581,17 @@ async def toggle_exam_complete(
     return {"exam_id": str(exam.id), "status": exam.status.value}
 
 
+@router.delete("/{exam_id}")
+async def delete_exam(
+    exam_id: UUID,
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
+    exam, _ = await _load_exam(db, exam_id)
+    await db.delete(exam)
+    await db.commit()
+    return {"deleted": True, "exam_id": str(exam_id)}
+
+
 @router.get("/{exam_id}/co-summary")
 async def get_co_summary(
     exam_id: UUID,
