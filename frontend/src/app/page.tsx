@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { apiFetch, downloadExport, getAnswerSheetUrl } from "@/lib/api";
 
+type AppScreen = "home" | "setup" | "studio";
 type CenterMode = "empty" | "verify" | "grid" | "co";
 
 interface Subject {
@@ -110,6 +111,7 @@ export default function HomePage() {
   const [notice, setNotice] = useState("");
   const [jobMessage, setJobMessage] = useState("");
 
+  const [screen, setScreen] = useState<AppScreen>("home");
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [selectedSubjectId, setSelectedSubjectId] = useState("");
   const [courseOutcomes, setCourseOutcomes] = useState<CourseOutcome[]>([]);
@@ -177,10 +179,7 @@ export default function HomePage() {
   const loadSubjects = useCallback(async () => {
     const list = await apiFetch<Subject[]>("/api/subjects");
     setSubjects(list);
-    setSelectedSubjectId((prev) => {
-      if (prev && list.some((s) => s.id === prev)) return prev;
-      return list[0]?.id ?? "";
-    });
+    return list;
   }, []);
 
   const loadSubjectDetails = useCallback(async (subjectId: string) => {
@@ -230,6 +229,26 @@ export default function HomePage() {
     }
   }, [activeExamId, loadAnswerSheets]);
 
+  const enterSubject = (subj: Subject) => {
+    setError("");
+    setNotice("");
+    setJobMessage("");
+    setSelectedSubjectId(subj.id);
+    setActiveExamId("");
+    setGrid(null);
+    setCoSummary(null);
+    setAnswerSheets([]);
+    setStudentFile(null);
+    setPolicyFile(null);
+    setExamFile(null);
+    setCenterMode("empty");
+    if (subj.student_count > 0 && subj.co_count > 0) {
+      setScreen("studio");
+    } else {
+      setScreen("setup");
+    }
+  };
+
   const handleCreateSubject = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
@@ -245,7 +264,8 @@ export default function HomePage() {
       setCenterMode("empty");
       setShowNewSubjectModal(false);
       setShowReplaceSetup(false);
-      setNotice(`Created subject: ${created.subject_name}`);
+      setScreen("setup");
+      setNotice(`Created "${created.subject_name}". Upload Student List and Course Policy to finish setup.`);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to create subject");
     }
@@ -328,16 +348,23 @@ export default function HomePage() {
         setExamFile(null);
         setAssessmentHint("");
       }
-      await loadSubjects();
+      const updatedSubjects = await loadSubjects();
       await loadSubjectDetails(selectedSubjectId);
       setJobMessage("");
       setShowReplaceSetup(false);
 
       if (createdExamId) {
+        setScreen("studio");
         setNotice("Question paper processed. Verify the Question–CO mapping below.");
         await openVerification(createdExamId);
       } else {
-        setNotice("Course setup saved and locked for this subject.");
+        const refreshed = updatedSubjects.find((s) => s.id === selectedSubjectId);
+        if (refreshed && refreshed.student_count > 0 && refreshed.co_count > 0) {
+          setScreen("studio");
+          setNotice("Course setup complete and locked! You can now upload Question Papers.");
+        } else {
+          setNotice("Saved! Upload the remaining setup file to unlock the Studio.");
+        }
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Pipeline failed");
@@ -650,7 +677,7 @@ export default function HomePage() {
     <div className="nb-shell">
       {/* Top Bar */}
       <header className="nb-topbar">
-        <div className="nb-brand">
+        <div className="nb-brand" style={{ cursor: "pointer" }} onClick={() => setScreen("home")}>
           <div className="nb-logo">CO</div>
           <div>
             <div className="nb-brand-title">CO-PO Studio</div>
@@ -659,32 +686,27 @@ export default function HomePage() {
         </div>
 
         <div className="nb-top-center">
-          {subjects.length > 0 ? (
-            <select
-              className="nb-subject-select"
-              value={selectedSubjectId}
-              onChange={(e) => {
-                setSelectedSubjectId(e.target.value);
-                setActiveExamId("");
-                setGrid(null);
-                setCoSummary(null);
-                setCenterMode("empty");
-                setShowReplaceSetup(false);
-              }}
-            >
-              {subjects.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.subject_name} · {s.semester} ({s.student_count} students, {s.co_count} COs)
-                </option>
-              ))}
-            </select>
-          ) : (
-            <span className="note">Create a subject to start your workspace</span>
+          {screen !== "home" && selectedSubject && (
+            <>
+              <button
+                className="btn btn-secondary btn-sm"
+                onClick={() => {
+                  setScreen("home");
+                  setError("");
+                  setNotice("");
+                }}
+              >
+                ← All Subjects
+              </button>
+              <span className="badge badge-info" style={{ fontSize: 12, padding: "5px 12px" }}>
+                {selectedSubject.subject_name} · {selectedSubject.semester}
+              </span>
+            </>
           )}
         </div>
 
         <div className="nb-top-actions">
-          {centerMode === "grid" && (
+          {screen === "studio" && centerMode === "grid" && (
             <span
               className={`badge ${
                 saveState.includes("fail") || saveState.includes("Invalid")
@@ -726,7 +748,164 @@ export default function HomePage() {
         </div>
       )}
 
-      {/* 3-Pane NotebookLM-Style Workspace */}
+      {/* SCREEN 1: HOME GALLERY (Subject Cards) */}
+      {screen === "home" && (
+        <div className="nb-page-scroll">
+          <div className="nb-home-inner">
+            <div className="nb-home-hero">
+              <div>
+                <h2>Your Subjects</h2>
+                <p>Select a subject to manage exams, marks, and CO attainment — or create a new one.</p>
+              </div>
+              <span className="badge">{subjects.length} subjects</span>
+            </div>
+
+            <div className="nb-gallery-grid">
+              <button
+                type="button"
+                className="nb-subject-card nb-subject-card-new"
+                onClick={() => setShowNewSubjectModal(true)}
+              >
+                <div className="nb-plus-circle">+</div>
+                <div style={{ fontWeight: 600, fontSize: 15 }}>Create new subject</div>
+                <div className="note">Set up course roster &amp; policy once</div>
+              </button>
+
+              {subjects.map((subj) => {
+                const ready = subj.student_count > 0 && subj.co_count > 0;
+                return (
+                  <button
+                    key={subj.id}
+                    type="button"
+                    className="nb-subject-card"
+                    onClick={() => enterSubject(subj)}
+                  >
+                    <div>
+                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+                        <span className="badge">{subj.semester} · {subj.academic_year}</span>
+                        <span className={`badge ${ready ? "badge-ok" : "badge-warn"}`}>
+                          {ready ? "Ready" : "Setup"}
+                        </span>
+                      </div>
+                      <div className="nb-card-title">{subj.subject_name}</div>
+                      <div className="nb-card-sub">
+                        {subj.programme} · {subj.branch}
+                      </div>
+                      <div className="nb-card-sub" style={{ marginTop: 2 }}>
+                        {subj.faculty_name}
+                      </div>
+                    </div>
+                    <div className="nb-card-foot">
+                      <span>{subj.student_count} students · {subj.co_count} COs</span>
+                      <span style={{ color: "var(--accent)", fontWeight: 600 }}>
+                        {ready ? "Open Studio →" : "Setup →"}
+                      </span>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* SCREEN 2: FIRST-TIME COURSE SETUP (Student List + Course Policy) */}
+      {screen === "setup" && selectedSubject && (
+        <div className="nb-page-scroll">
+          <div className="nb-setup-wrap">
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12, marginBottom: 18 }}>
+              <div>
+                <span className="badge badge-info" style={{ marginBottom: 8 }}>Step 1 · One-Time Course Setup</span>
+                <h2 style={{ margin: "0 0 4px", fontSize: 22, fontWeight: 600 }}>
+                  {selectedSubject.subject_name}
+                </h2>
+                <div className="note" style={{ fontSize: 13 }}>
+                  {selectedSubject.programme} · {selectedSubject.branch} · {selectedSubject.semester} · {selectedSubject.academic_year}
+                </div>
+              </div>
+              {setupComplete && (
+                <button className="btn btn-secondary" onClick={() => setScreen("studio")}>
+                  Skip to Studio →
+                </button>
+              )}
+            </div>
+
+            <div className="nb-setup-step">
+              <div style={{ display: "flex", gap: 12, flex: 1, minWidth: 0 }}>
+                <div className="nb-setup-num">1</div>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ fontWeight: 600, fontSize: 14, marginBottom: 3 }}>
+                    Student List (.xlsx / .csv)
+                  </div>
+                  <div className="note" style={{ marginBottom: 8 }}>
+                    Parsed deterministically using pandas / openpyxl — upload once per subject.
+                  </div>
+                  <input
+                    type="file"
+                    accept=".xlsx,.xls,.csv"
+                    disabled={submitting}
+                    onChange={(e) => setStudentFile(e.target.files?.[0] ?? null)}
+                  />
+                  {studentFile && <div className="note" style={{ marginTop: 4 }}>Selected: {studentFile.name}</div>}
+                </div>
+              </div>
+              <span className={`badge ${selectedSubject.student_count > 0 ? "badge-ok" : "badge-warn"}`}>
+                {selectedSubject.student_count > 0 ? `✓ ${selectedSubject.student_count} saved` : "Required"}
+              </span>
+            </div>
+
+            <div className="nb-setup-step">
+              <div style={{ display: "flex", gap: 12, flex: 1, minWidth: 0 }}>
+                <div className="nb-setup-num">2</div>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ fontWeight: 600, fontSize: 14, marginBottom: 3 }}>
+                    Course Policy (.pdf / .docx)
+                  </div>
+                  <div className="note" style={{ marginBottom: 8 }}>
+                    Extracts banner metadata &amp; Course Outcomes (CO1–CO6) — reused for every exam.
+                  </div>
+                  <input
+                    type="file"
+                    accept=".pdf,.docx"
+                    disabled={submitting}
+                    onChange={(e) => setPolicyFile(e.target.files?.[0] ?? null)}
+                  />
+                  {policyFile && <div className="note" style={{ marginTop: 4 }}>Selected: {policyFile.name}</div>}
+                </div>
+              </div>
+              <span className={`badge ${selectedSubject.co_count > 0 ? "badge-ok" : "badge-warn"}`}>
+                {selectedSubject.co_count > 0 ? `✓ ${selectedSubject.co_count} COs saved` : "Required"}
+              </span>
+            </div>
+
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 20, gap: 10 }}>
+              <button className="btn btn-secondary" onClick={() => setScreen("home")}>
+                ← Back to Subjects
+              </button>
+              <button
+                className="btn"
+                disabled={submitting || (!studentFile && !policyFile && !setupComplete)}
+                onClick={() => {
+                  if (!studentFile && !policyFile && setupComplete) {
+                    setScreen("studio");
+                  } else {
+                    void handleSubmitPipeline();
+                  }
+                }}
+              >
+                {submitting
+                  ? "Processing Setup..."
+                  : !studentFile && !policyFile && setupComplete
+                    ? "Open Studio →"
+                    : "Save & Open Studio →"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* SCREEN 3: 3-Pane NotebookLM-Style Subject Studio */}
+      {screen === "studio" && (
       <div className="nb-workspace">
         {/* LEFT PANE: SOURCES */}
         <aside className="nb-pane">
@@ -752,9 +931,13 @@ export default function HomePage() {
                     {setupComplete && (
                       <button
                         className="btn btn-secondary btn-sm"
-                        onClick={() => setShowReplaceSetup((v) => !v)}
+                        onClick={() => {
+                          setStudentFile(null);
+                          setPolicyFile(null);
+                          setScreen("setup");
+                        }}
                       >
-                        {showReplaceSetup ? "Lock" : "Unlock"}
+                        Unlock / Replace
                       </button>
                     )}
                   </div>
@@ -1518,6 +1701,7 @@ export default function HomePage() {
           </div>
         </aside>
       </div>
+      )}
 
       {/* Create Subject Modal */}
       {showNewSubjectModal && (
