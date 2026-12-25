@@ -250,6 +250,9 @@ class Exam(Base):
     marks: Mapped[list["StudentMark"]] = relationship(
         back_populates="exam", cascade="all, delete-orphan"
     )
+    answer_sheets: Mapped[list["ExamAnswerSheet"]] = relationship(
+        back_populates="exam", cascade="all, delete-orphan"
+    )
 
 
 class ExamQuestion(Base):
@@ -392,3 +395,28 @@ class ProcessingJob(Base):
     )
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class ExamAnswerSheet(Base):
+    __tablename__ = "exam_answer_sheets"
+    __table_args__ = (Index("idx_exam_answer_sheets_exam", "exam_id"),)
+
+    id: Mapped[UUID] = mapped_column(
+        PGUUID(as_uuid=True),
+        primary_key=True,
+        server_default=text("gen_random_uuid()"),
+    )
+    exam_id: Mapped[UUID] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("exams.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    original_filename: Mapped[str] = mapped_column(String(255), nullable=False)
+    content_type: Mapped[str] = mapped_column(String(120), nullable=False)
+    file_size: Mapped[int] = mapped_column(Integer, nullable=False)
+    file_storage_key: Mapped[str] = mapped_column(Text, nullable=False)
+    uploaded_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+    exam: Mapped["Exam"] = relationship(back_populates="answer_sheets")

@@ -6,19 +6,21 @@ import json
 from typing import Any
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import StreamingResponse
 from sqlalchemy import delete, func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import get_settings
 from app.core.database import get_db
 from app.core.redis import get_redis
-from app.core.storage import read_file_bytes
+from app.core.storage import delete_file_bytes, read_file_bytes, save_file_bytes
 from app.models import (
     CourseOutcome,
     Exam,
+    ExamAnswerSheet,
     ExamQuestion,
     ExamStatus,
     ProcessingJob,
@@ -590,6 +592,165 @@ async def delete_exam(
     await db.delete(exam)
     await db.commit()
     return {"deleted": True, "exam_id": str(exam_id)}
+
+
+MAX_ANSWER_SHEETS_PER_EXAM = 5
+ALLOWED_ANSWER_SHEET_EXTS = {
+    ".pdf": "application/pdf",
+    ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    ".doc": "application/msword",
+}
+
+
+@router.get("/{exam_id}/answer-sheets")
+async def list_answer_sheets(
+    exam_id: UUID,
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
+    exam, _ = await _load_exam(db, exam_id)
+    sheets = list(
+        (
+            await db.execute(
+                select(ExamAnswerSheet)
+                .where(ExamAnswerSheet.exam_id == exam.id)
+                .order_by(ExamAnswerSheet.uploaded_at.desc())
+            )
+        ).scalars()
+    )
+    return {
+        "exam_id": str(exam.id),
+        "max_allowed": MAX_ANSWER_SHEETS_PER_EXAM,
+        "count": len(sheets),
+        "items": [
+            {
+                "id": str(s.id),
+                "original_filename": s.original_filename,
+                "content_type": s.content_type,
+                "file_size": s.file_size,
+                "uploaded_at": s.uploaded_at.isoformat(),
+            }
+            for s in sheets
+        ],
+    }
+
+
+@router.post("/{exam_id}/answer-sheets", status_code=status.HTTP_201_CREATED)
+async def upload_answer_sheet(
+    exam_id: UUID,
+    file: UploadFile = File(...),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
+    settings = get_settings()
+    exam, _ = await _load_exam(db, exam_id)
+
+    current_count = int(
+        (
+            await db.execute(
+                select(func.count(ExamAnswerSheet.id)).where(ExamAnswerSheet.exam_id == exam.id)
+            )
+        ).scalar_one()
+    )
+    if current_count >= MAX_ANSWER_SHEETS_PER_EXAM:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Maximum {MAX_ANSWER_SHEETS_PER_EXAM} answer sheet files allowed per exam.",
+        )
+
+    filename = (file.filename or "answer_sheet.pdf").strip()
+    ext = ("." + filename.rsplit(".", 1)[-1].lower()) if "." in filename else ""
+    if ext not in ALLOWED_ANSWER_SHEET_EXTS:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Only PDF (.pdf) and Word (.doc, .docx) files are allowed.",
+        )
+
+    data = await file.read()
+    if len(data) == 0:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Uploaded file is empty.")
+    if len(data) > settings.max_document_bytes:
+        raise HTTPException(
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            detail=f"File exceeds max allowed size ({settings.max_document_bytes // (1024 * 1024)} MB).",
+        )
+
+    content_type = ALLOWED_ANSWER_SHEET_EXTS[ext]
+    storage_key = save_file_bytes(data, f"exams/{exam.id}/answer_sheets", filename)
+    sheet = ExamAnswerSheet(
+        exam_id=exam.id,
+        original_filename=filename[:255],
+        content_type=content_type,
+        file_size=len(data),
+        file_storage_key=storage_key,
+    )
+    db.add(sheet)
+    await db.commit()
+    await db.refresh(sheet)
+
+    return {
+        "id": str(sheet.id),
+        "original_filename": sheet.original_filename,
+        "content_type": sheet.content_type,
+        "file_size": sheet.file_size,
+        "uploaded_at": sheet.uploaded_at.isoformat(),
+    }
+
+
+@router.get("/{exam_id}/answer-sheets/{sheet_id}/file")
+async def get_answer_sheet_file(
+    exam_id: UUID,
+    sheet_id: UUID,
+    download: bool = Query(default=False),
+    db: AsyncSession = Depends(get_db),
+) -> StreamingResponse:
+    await _load_exam(db, exam_id)
+    sheet = (
+        await db.execute(
+            select(ExamAnswerSheet).where(
+                ExamAnswerSheet.id == sheet_id,
+                ExamAnswerSheet.exam_id == exam_id,
+            )
+        )
+    ).scalar_one_or_none()
+    if sheet is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Answer sheet not found.")
+
+    try:
+        data = await run_in_threadpool(read_file_bytes, sheet.file_storage_key)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+
+    disposition = "attachment" if download else "inline"
+    safe_name = sanitize_filename(sheet.original_filename)
+    return StreamingResponse(
+        io.BytesIO(data),
+        media_type=sheet.content_type,
+        headers={"Content-Disposition": f'{disposition}; filename="{safe_name}"'},
+    )
+
+
+@router.delete("/{exam_id}/answer-sheets/{sheet_id}")
+async def delete_answer_sheet(
+    exam_id: UUID,
+    sheet_id: UUID,
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
+    await _load_exam(db, exam_id)
+    sheet = (
+        await db.execute(
+            select(ExamAnswerSheet).where(
+                ExamAnswerSheet.id == sheet_id,
+                ExamAnswerSheet.exam_id == exam_id,
+            )
+        )
+    ).scalar_one_or_none()
+    if sheet is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Answer sheet not found.")
+
+    storage_key = sheet.file_storage_key
+    await db.delete(sheet)
+    await db.commit()
+    await run_in_threadpool(delete_file_bytes, storage_key)
+    return {"deleted": True, "id": str(sheet_id)}
 
 
 @router.get("/{exam_id}/co-summary")

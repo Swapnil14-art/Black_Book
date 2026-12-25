@@ -60,3 +60,23 @@ def read_file_bytes(storage_key: str) -> bytes:
     if not target.exists():
         raise FileNotFoundError(f"Stored file not found: {key}")
     return target.read_bytes()
+
+
+def delete_file_bytes(storage_key: str) -> None:
+    """Best-effort delete of a stored file from S3 or local fallback storage."""
+    if storage_key.startswith("s3://"):
+        key = storage_key.removeprefix("s3://")
+        try:
+            _s3_client().delete_object(Bucket=settings.s3_bucket_name, Key=key)
+        except (BotoCoreError, ClientError):
+            pass
+        return
+
+    key = storage_key.removeprefix("local://")
+    base_dir = Path(settings.local_storage_fallback_dir).resolve()
+    target = (base_dir / key).resolve()
+    try:
+        if target.exists():
+            target.unlink()
+    except OSError:
+        pass

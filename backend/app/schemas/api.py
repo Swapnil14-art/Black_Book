@@ -107,6 +107,7 @@ class ExamListItem(BaseModel):
     status: str
     students_entered: int
     students_total: int
+    answer_sheet_count: int = 0
     last_edited_at: datetime | None
     created_at: datetime
 

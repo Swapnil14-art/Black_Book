@@ -68,3 +68,7 @@ export async function downloadExport(
   a.click();
   URL.revokeObjectURL(url);
 }
+
+export function getAnswerSheetUrl(examId: string, sheetId: string, download = false): string {
+  return `${API_URL}/api/exams/${examId}/answer-sheets/${sheetId}/file?download=${download ? "true" : "false"}`;
+}

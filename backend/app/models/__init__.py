@@ -1,6 +1,7 @@
 from app.models.entities import (
     CourseOutcome,
     Exam,
+    ExamAnswerSheet,
     ExamQuestion,
     ExamStatus,
     JobFileType,
@@ -20,6 +21,7 @@ __all__ = [
     "CourseOutcome",
     "Student",
     "Exam",
+    "ExamAnswerSheet",
     "ExamStatus",
     "ExamQuestion",
     "StudentMark",

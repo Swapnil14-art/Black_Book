@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { apiFetch, downloadExport } from "@/lib/api";
+import { apiFetch, downloadExport, getAnswerSheetUrl } from "@/lib/api";
 
 type ViewId = "dashboard" | "verify" | "grid" | "co";
 
@@ -28,7 +28,16 @@ interface ExamListItem {
   status: string;
   students_entered: number;
   students_total: number;
+  answer_sheet_count: number;
   last_edited_at: string | null;
+}
+
+interface AnswerSheetItem {
+  id: string;
+  original_filename: string;
+  content_type: string;
+  file_size: number;
+  uploaded_at: string;
 }
 
 interface VerifyQuestion {
@@ -143,6 +152,12 @@ export default function HomePage() {
   // CO Summary state
   const [coSummary, setCoSummary] = useState<CoSummaryPayload | null>(null);
   const [exporting, setExporting] = useState<string>("");
+
+  // Answer Sheets record panel state (max 5 per exam)
+  const [sheetsExamId, setSheetsExamId] = useState<string>("");
+  const [sheetsExamName, setSheetsExamName] = useState<string>("");
+  const [answerSheets, setAnswerSheets] = useState<AnswerSheetItem[]>([]);
+  const [uploadingSheet, setUploadingSheet] = useState(false);
 
   const loadSubjects = useCallback(async () => {
     const list = await apiFetch<Subject[]>("/api/subjects");
@@ -281,6 +296,65 @@ export default function HomePage() {
       setError(err instanceof Error ? err.message : "Pipeline failed");
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const openAnswerSheets = async (examId: string, name: string) => {
+    if (sheetsExamId === examId) {
+      setSheetsExamId("");
+      setAnswerSheets([]);
+      return;
+    }
+    setError("");
+    try {
+      const data = await apiFetch<{ items: AnswerSheetItem[] }>(
+        `/api/exams/${examId}/answer-sheets`
+      );
+      setSheetsExamId(examId);
+      setSheetsExamName(name);
+      setAnswerSheets(data.items);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to load answer sheets");
+    }
+  };
+
+  const handleUploadAnswerSheet = async (file: File | undefined) => {
+    if (!file || !sheetsExamId) return;
+    setError("");
+    setNotice("");
+    setUploadingSheet(true);
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      await apiFetch<AnswerSheetItem>(`/api/exams/${sheetsExamId}/answer-sheets`, {
+        method: "POST",
+        body: fd,
+      });
+      const data = await apiFetch<{ items: AnswerSheetItem[] }>(
+        `/api/exams/${sheetsExamId}/answer-sheets`
+      );
+      setAnswerSheets(data.items);
+      await loadExams(selectedSubjectId);
+      setNotice(`Uploaded answer sheet: ${file.name}`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to upload answer sheet");
+    } finally {
+      setUploadingSheet(false);
+    }
+  };
+
+  const handleDeleteAnswerSheet = async (sheetId: string, filename: string) => {
+    if (!sheetsExamId) return;
+    if (!window.confirm(`Delete answer sheet "${filename}"?`)) return;
+    setError("");
+    try {
+      await apiFetch(`/api/exams/${sheetsExamId}/answer-sheets/${sheetId}`, {
+        method: "DELETE",
+      });
+      setAnswerSheets((prev) => prev.filter((s) => s.id !== sheetId));
+      await loadExams(selectedSubjectId);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to delete answer sheet");
     }
   };
 
@@ -703,6 +777,12 @@ export default function HomePage() {
                               )}
                               <button
                                 className="btn btn-secondary"
+                                onClick={() => void openAnswerSheets(ex.id, ex.assessment_name)}
+                              >
+                                Answer Sheets ({ex.answer_sheet_count ?? 0}/5)
+                              </button>
+                              <button
+                                className="btn btn-secondary"
                                 style={{ borderColor: "#dc2626", color: "#991b1b" }}
                                 onClick={() => void handleDeleteExam(ex.id, ex.assessment_name)}
                               >
@@ -714,6 +794,121 @@ export default function HomePage() {
                       ))}
                     </tbody>
                   </table>
+                </div>
+              )}
+
+              {sheetsExamId && (
+                <div
+                  style={{
+                    marginTop: 14,
+                    padding: 14,
+                    border: "1px solid #cbd5e1",
+                    borderRadius: 6,
+                    background: "#f8fafc",
+                  }}
+                >
+                  <div
+                    style={{
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                      flexWrap: "wrap",
+                      gap: 8,
+                      marginBottom: 10,
+                    }}
+                  >
+                    <div>
+                      <strong>Answer Sheets — {sheetsExamName}</strong>{" "}
+                      <span className={`badge ${answerSheets.length >= 5 ? "badge-warn" : "badge-ok"}`}>
+                        {answerSheets.length}/5 uploaded
+                      </span>
+                    </div>
+                    <button
+                      className="btn btn-secondary"
+                      style={{ padding: "4px 10px", fontSize: 12 }}
+                      onClick={() => {
+                        setSheetsExamId("");
+                        setAnswerSheets([]);
+                      }}
+                    >
+                      Close
+                    </button>
+                  </div>
+
+                  <div className="row-actions" style={{ marginBottom: 10 }}>
+                    <input
+                      type="file"
+                      accept=".pdf,.doc,.docx"
+                      disabled={uploadingSheet || answerSheets.length >= 5}
+                      onChange={(e) => {
+                        const f = e.target.files?.[0];
+                        e.target.value = "";
+                        void handleUploadAnswerSheet(f);
+                      }}
+                    />
+                    <span className="note" style={{ marginTop: 0 }}>
+                      {answerSheets.length >= 5
+                        ? "Maximum 5 files reached. Delete one to upload another."
+                        : uploadingSheet
+                          ? "Uploading..."
+                          : "Accepts PDF or Word (.pdf, .doc, .docx) — max 5 files per exam."}
+                    </span>
+                  </div>
+
+                  {answerSheets.length === 0 ? (
+                    <p className="note" style={{ marginTop: 4 }}>No answer sheets uploaded yet.</p>
+                  ) : (
+                    <div className="table-wrap">
+                      <table className="sheet">
+                        <thead>
+                          <tr>
+                            <th className="fixed-head">#</th>
+                            <th className="fixed-head">File Name</th>
+                            <th className="fixed-head">Size</th>
+                            <th className="fixed-head">Uploaded</th>
+                            <th className="fixed-head">Actions</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {answerSheets.map((sh, i) => (
+                            <tr key={sh.id}>
+                              <td>{i + 1}</td>
+                              <td className="left">{sh.original_filename}</td>
+                              <td>{(sh.file_size / 1024).toFixed(1)} KB</td>
+                              <td>{new Date(sh.uploaded_at).toLocaleString()}</td>
+                              <td>
+                                <div style={{ display: "flex", gap: 6, justifyContent: "center" }}>
+                                  <a
+                                    className="btn btn-secondary"
+                                    style={{ padding: "3px 10px", fontSize: 12, textDecoration: "none" }}
+                                    href={getAnswerSheetUrl(sheetsExamId, sh.id, false)}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                  >
+                                    View
+                                  </a>
+                                  <a
+                                    className="btn"
+                                    style={{ padding: "3px 10px", fontSize: 12, textDecoration: "none" }}
+                                    href={getAnswerSheetUrl(sheetsExamId, sh.id, true)}
+                                  >
+                                    Download
+                                  </a>
+                                  <button
+                                    className="btn btn-secondary"
+                                    style={{ padding: "3px 10px", fontSize: 12, borderColor: "#dc2626", color: "#991b1b" }}
+                                    onClick={() => void handleDeleteAnswerSheet(sh.id, sh.original_filename)}
+                                  >
+                                    Delete
+                                  </button>
+                                </div>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
                 </div>
               )}
             </div>

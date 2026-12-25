@@ -16,6 +16,7 @@ from app.core.workspace import get_workspace_user
 from app.models import (
     CourseOutcome,
     Exam,
+    ExamAnswerSheet,
     ExamStatus,
     JobFileType,
     JobStatus,
@@ -179,6 +180,13 @@ async def list_subject_exams(
                 )
             ).scalar_one()
         )
+        sheet_count = int(
+            (
+                await db.execute(
+                    select(func.count(ExamAnswerSheet.id)).where(ExamAnswerSheet.exam_id == ex.id)
+                )
+            ).scalar_one()
+        )
         items.append(
             ExamListItem(
                 id=ex.id,
@@ -188,6 +196,7 @@ async def list_subject_exams(
                 status=ex.status.value,
                 students_entered=entered,
                 students_total=students_total,
+                answer_sheet_count=sheet_count,
                 last_edited_at=ex.last_edited_at,
                 created_at=ex.created_at,
             )
