@@ -98,6 +98,7 @@
     </thead>
     <tbody>
       {% for s in students %}
+      {% set ns = namespace(has_any=false, total=0.0) %}
       <tr>
         <td>{{ s.sr_no }}</td>
         <td>{{ s.roll_no }}</td>
@@ -106,9 +107,13 @@
         <td>{{ total_paper_marks }}</td>
         {% for q in questions %}
           {% set val = marks_lookup.get((s.id, q.id)) %}
+          {% if val is not none %}
+            {% set ns.has_any = true %}
+            {% set ns.total = ns.total + val %}
+          {% endif %}
           <td>{{ "" if val is none else val }}</td>
         {% endfor %}
-        <td></td>
+        <td style="font-weight: bold;">{{ "" if not ns.has_any else ("%g"|format(ns.total|round(2))) }}</td>
       </tr>
       {% endfor %}
     </tbody>

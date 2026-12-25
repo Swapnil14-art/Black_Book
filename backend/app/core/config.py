@@ -13,7 +13,7 @@ class Settings(BaseSettings):
     debug: bool = True
 
     # Database
-    database_url: str = "postgresql+asyncpg://copo_user:copo_password@localhost:5432/copo_db"
+    database_url: str = "postgresql+asyncpg://copo_user:copo_password@localhost:5433/copo_db"
     database_pool_size: int = 15
     database_max_overflow: int = 15
 

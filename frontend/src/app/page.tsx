@@ -908,37 +908,67 @@ export default function HomePage() {
                 </tr>
               </thead>
               <tbody>
-                {grid.students.map((s, rIdx) => (
-                  <tr key={s.id}>
-                    <td>{s.sr_no}</td>
-                    <td>{s.roll_no}</td>
-                    <td>{s.sap_no}</td>
-                    <td className="left">{s.full_name}</td>
-                    <td>{grid.exam.total_paper_marks}</td>
-                    {grid.questions.map((q, cIdx) => {
-                      const val = marksDraft[s.id]?.[q.id] ?? "";
-                      const num = Number(val);
-                      const invalid = val.trim() !== "" && (Number.isNaN(num) || num < 0 || num > q.max_marks);
-                      return (
-                        <td key={q.id} style={{ padding: 0 }}>
-                          <input
-                            id={`cell-${rIdx}-${cIdx}`}
-                            className={`cell-input ${invalid ? "invalid" : ""}`}
-                            value={val}
-                            onChange={(e) => handleCellChange(s.id, q.id, q.max_marks, e.target.value)}
-                            onKeyDown={(e) => {
-                              if (e.key === "Enter") {
-                                e.preventDefault();
-                                document.getElementById(`cell-${e.shiftKey ? rIdx - 1 : rIdx + 1}-${cIdx}`)?.focus();
-                              }
-                            }}
-                          />
-                        </td>
-                      );
-                    })}
-                    <td></td>
-                  </tr>
-                ))}
+                {grid.students.map((s, rIdx) => {
+                  const rowObj = marksDraft[s.id] ?? {};
+                  let hasAny = false;
+                  let rowSum = 0;
+                  for (const q of grid.questions) {
+                    const v = (rowObj[q.id] ?? "").trim();
+                    if (v !== "") {
+                      const n = Number(v);
+                      if (!Number.isNaN(n) && n >= 0 && n <= q.max_marks) {
+                        hasAny = true;
+                        rowSum += n;
+                      }
+                    }
+                  }
+                  const roundedSum = Math.round((rowSum + Number.EPSILON) * 100) / 100;
+                  const exceedsMax = hasAny && roundedSum > grid.exam.total_paper_marks;
+                  return (
+                    <tr key={s.id}>
+                      <td>{s.sr_no}</td>
+                      <td>{s.roll_no}</td>
+                      <td>{s.sap_no}</td>
+                      <td className="left">{s.full_name}</td>
+                      <td>{grid.exam.total_paper_marks}</td>
+                      {grid.questions.map((q, cIdx) => {
+                        const val = rowObj[q.id] ?? "";
+                        const num = Number(val);
+                        const invalid = val.trim() !== "" && (Number.isNaN(num) || num < 0 || num > q.max_marks);
+                        return (
+                          <td key={q.id} style={{ padding: 0 }}>
+                            <input
+                              id={`cell-${rIdx}-${cIdx}`}
+                              className={`cell-input ${invalid ? "invalid" : ""}`}
+                              value={val}
+                              onChange={(e) => handleCellChange(s.id, q.id, q.max_marks, e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter") {
+                                  e.preventDefault();
+                                  document.getElementById(`cell-${e.shiftKey ? rIdx - 1 : rIdx + 1}-${cIdx}`)?.focus();
+                                }
+                              }}
+                            />
+                          </td>
+                        );
+                      })}
+                      <td
+                        style={{
+                          fontWeight: 700,
+                          background: exceedsMax ? "#fee2e2" : hasAny ? "#f3f4f6" : "#ffffff",
+                          color: exceedsMax ? "#991b1b" : "#111827",
+                        }}
+                        title={
+                          exceedsMax
+                            ? `Total (${roundedSum}) exceeds Max Paper Marks (${grid.exam.total_paper_marks})`
+                            : "Total marks obtained"
+                        }
+                      >
+                        {hasAny ? roundedSum : ""}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>

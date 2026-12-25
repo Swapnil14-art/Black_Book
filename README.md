@@ -52,7 +52,7 @@ docker compose up --build -d
 ```
 
 This automatically starts:
-1. **PostgreSQL 16** (`localhost:5432`)
+1. **PostgreSQL 16** (`localhost:5433` — mapped from container `5432` to avoid conflicting with local Windows PostgreSQL)
 2. **Redis 7** (`localhost:6379`)
 3. **FastAPI Backend** (`localhost:8000`) — runs `alembic upgrade head` migrations automatically on startup
 4. **ARQ Background Worker** — handles document parsing, OCR fallback, and AI CO-linking

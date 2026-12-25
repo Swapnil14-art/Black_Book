@@ -345,18 +345,23 @@ async def link_question_paper_cos(
     hint_line = f"User assessment hint: {assessment_hint}\n" if assessment_hint else ""
 
     system_instruction = (
-        "You extract exam question labels and map each question part to a valid Course Outcome (CO). "
+        "You extract ALL exam question labels from the ENTIRE question paper and map each question part to a valid Course Outcome (CO). "
         "Output ONLY valid JSON matching the schema with zero markdown or prose.\n"
         "CRITICAL RULES:\n"
+        "- Extract EVERY SINGLE question and sub-part in the paper, including ALL optional, choice, extra, and OR questions (e.g., 'Attempt any 2 of 3', 'Q2 OR Q3'). "
+        "DO NOT stop once marks reach total_paper_marks — the sum of extracted question max_marks is allowed and expected to EXCEED total_paper_marks when optional questions exist.\n"
+        '- Keep "total_paper_marks" strictly as the maximum SCORABLE paper marks printed in the question paper heading/instructions (e.g., 10, 20, 50, 100), NOT the sum of all optional questions.\n'
         '- "question" MUST be ONLY the short label (e.g., "Q1", "Q.1", "Q2", "Q6"). NEVER include question text/prose.\n'
         '- "part" MUST be ONLY the sub-part label (e.g., "(a)", "(b)", "(bi)") or "" if none.\n'
-        '- "max_marks" MUST be a positive number (> 0). If marks are shown at parent question level, split them across its sub-parts (or split CO1,2 evenly across two rows) so the sum matches total_paper_marks.\n'
+        '- "max_marks" MUST be a positive number (> 0). If marks are shown only at the parent question level, split that parent question\'s marks evenly across its sub-parts (or split multi-CO tags like CO1,2 evenly across rows).\n'
         '- Example: {"assessment_name": "Mid Term Test-I", "total_paper_marks": 20, "questions": [{"question": "Q1", "part": "(a)", "co": 1, "max_marks": 2, "co_source": "explicit"}]}\n'
         '- If the text contains no exam questions (e.g., it is a Course Policy), return {"assessment_name": "", "total_paper_marks": null, "questions": []}.'
     )
     prompt = (
         f"{hint_line}"
         f"Valid CO numbers ONLY: {valid_co_nums}\n"
+        f"Extract EVERY question and sub-part from start to end of the paper (including all optional/OR/extra questions). "
+        f"Do NOT truncate to total_paper_marks. "
         f"Use exact ordered question/part labels (e.g. Q1, (a)). "
         f'Set co_source="explicit" if CO tag is printed, else "inferred".\n\n'
         f"[STORED_COURSE_OUTCOMES]\n{cos_json}\n\n"

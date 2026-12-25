@@ -152,6 +152,19 @@ def _populate_raw_marks_sheet(
             cell = ws.cell(row=r, column=c, value=val if val is not None else None)
             cell.alignment = Alignment(horizontal="center")
 
+        # Live Excel formula in rightmost "Total Marks" column
+        if questions:
+            q_start = get_column_letter(first_q_col)
+            q_end = get_column_letter(last_q_col)
+            tot_cell = ws.cell(
+                row=r,
+                column=label_col,
+                value=f'=IF(COUNT({q_start}{r}:{q_end}{r})=0,"",SUM({q_start}{r}:{q_end}{r}))',
+            )
+            tot_cell.font = Font(name=_FONT_NAME, size=10, bold=True)
+            tot_cell.alignment = Alignment(horizontal="center")
+            tot_cell.border = _BORDER
+
     # Column widths & freeze panes
     ws.column_dimensions["A"].width = 7
     ws.column_dimensions["B"].width = 10
